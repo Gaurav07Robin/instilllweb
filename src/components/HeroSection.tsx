@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowDown, Palette, Volume2, ShieldCheck, Heart, Smile } from 'lucide-react';
+import { ArrowDown, Palette, Volume2, ShieldCheck, Heart, Smile, UserPlus } from 'lucide-react';
 import { LivingCanvas, LivingTheme } from './LivingCanvas';
 import { AdaptiveScreenshotFrame } from './AdaptiveScreenshotFrame';
 import { CartoonStickerCluster } from './CartoonStickerCluster';
@@ -90,6 +90,19 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               <Volume2 className="w-4 h-4 text-pop-coral flex-shrink-0" />
               <span>Listen to Soundscapes</span>
             </button>
+
+            <a
+              href="#telehealth"
+              data-cursor="pointer"
+              onClick={() => {
+                soundEngine.playBreatheBell();
+                window.dispatchEvent(new CustomEvent('open-therapist-onboarding'));
+              }}
+              className="px-6 sm:px-8 py-3.5 sm:py-4 rounded-full bg-pop-lime text-pop-forest font-bold text-sm tracking-wide border-2 border-pop-forest shadow-cartoon hover:bg-lime-300 transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2 text-center"
+            >
+              <UserPlus className="w-4 h-4 text-pop-forest flex-shrink-0" />
+              <span>Onboard as Therapist</span>
+            </a>
           </div>
 
           {/* Living Canvas Theme Quick Switcher */}

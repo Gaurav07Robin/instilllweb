@@ -106,6 +106,18 @@ export const Footer: React.FC = () => {
                   Wellness Library & Guides
                 </a>
               </li>
+              <li>
+                <a
+                  href="#telehealth"
+                  onClick={() => {
+                    soundEngine.playBreatheBell();
+                    window.dispatchEvent(new CustomEvent('open-therapist-onboarding'));
+                  }}
+                  className="hover:text-pop-forest transition-colors font-bold text-pop-forest flex items-center gap-1"
+                >
+                  <span>Onboard as Therapist</span>
+                </a>
+              </li>
             </ul>
           </div>
 

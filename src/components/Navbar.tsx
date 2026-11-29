@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Clock, Volume2, Menu, X, ArrowUpRight } from 'lucide-react';
+import { Clock, Volume2, Menu, X, ArrowUpRight, UserPlus } from 'lucide-react';
 import { LivingTheme } from './LivingCanvas';
 import { soundEngine } from '../utils/audio';
 import { InstilllBrand } from './InstilllBrand';
@@ -86,6 +86,22 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Right Status Actions */}
         <div className="flex items-center gap-1 sm:gap-2.5">
+          {/* Onboard Therapist Button */}
+          <button
+            onClick={() => {
+              soundEngine.playBreatheBell();
+              window.location.hash = 'telehealth';
+              window.dispatchEvent(new CustomEvent('open-therapist-onboarding'));
+            }}
+            data-cursor="pointer"
+            aria-label="Onboard as a Licensed Therapist"
+            title="Onboard as a Licensed Therapist"
+            className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-full text-xs font-mono font-bold bg-pop-lime text-pop-forest border-2 border-pop-forest shadow-cartoon-sm hover:scale-105 transition-all"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span className="whitespace-nowrap">Onboard Therapist</span>
+          </button>
+
           {/* Interactive Theme Pill (hidden on xs screens to avoid overcrowding) */}
           <button
             onClick={() => {
@@ -163,6 +179,19 @@ export const Navbar: React.FC<NavbarProps> = ({
       {mobileMenuOpen && (
         <div className="lg:hidden mt-2 max-w-6xl mx-auto rounded-3xl p-5 bg-white/95 backdrop-blur-2xl text-slate-900 border-2 border-slate-900/10 shadow-2xl animate-in fade-in slide-in-from-top-4 max-h-[85dvh] overflow-y-auto">
           {/* Quick Controls in Mobile Drawer */}
+          <button
+            onClick={() => {
+              setMobileMenuOpen(false);
+              soundEngine.playBreatheBell();
+              window.location.hash = 'telehealth';
+              window.dispatchEvent(new CustomEvent('open-therapist-onboarding'));
+            }}
+            className="w-full py-3 px-4 rounded-2xl bg-pop-lime text-pop-forest border-2 border-pop-forest text-xs font-mono font-bold flex items-center justify-center gap-2 shadow-cartoon-sm mb-3"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>Onboard as Licensed Therapist</span>
+          </button>
+
           <div className="grid grid-cols-2 gap-2 mb-4 pb-4 border-b border-slate-100">
             <button
               onClick={() => {
