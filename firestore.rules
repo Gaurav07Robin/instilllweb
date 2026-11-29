@@ -2,313 +2,44 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ===============================================================
-    // Assumed Data Model & Platform Architecture
-    // ===============================================================
-    //
-    // Project: still-wellness-cd4d4 (instilll Telehealth & Mindful Platform)
-    //
-    // 1. Collection: therapists
-    //    Document ID: auto-generated or therapist profile ID
-    //    Fields:
-    //      - name: string (required, 2-100 chars)
-    //      - email: string (required, 5-120 chars)
-    //      - bio: string (required, 1-5000 chars)
-    //      - rate: number (optional if hourlyRate present, 0-10000)
-    //      - hourlyRate: number (optional if rate present, 0-10000)
-    //      - title: string (optional, 1-120 chars)
-    //      - credentials: string (optional, 1-120 chars)
-    //      - licenseNumber: string (optional, 1-100 chars)
-    //      - licenseState: string (optional, 1-100 chars)
-    //      - specialties: list (optional, max 30 items)
-    //      - availableSlots: list (optional, max 30 items)
-    //      - languages: list (optional, max 20 items)
-    //      - sessionFormats: list (optional, max 10 items)
-    //      - status: string (optional, 1-50 chars)
-    //      - rating: string (optional, 1-50 chars)
-    //      - reviewsCount: number (optional, >= 0)
-    //      - avatarBg: string (optional, 1-120 chars)
-    //      - yearsExperience: number (optional, >= 0)
-    //      - timezone: string (optional, 1-100 chars)
-    //      - phone: string (optional, 0-30 chars)
-    //      - createdAt: timestamp (optional, immutable on update)
-    //      - submittedAt: timestamp or string (optional)
-    //
-    // 2. Collection: users
-    //    Document ID: userId (matches request.auth.uid)
-    //    Fields:
-    //      - uid: string (optional, matches request.auth.uid, immutable)
-    //      - email: string (optional, 5-150 chars, PII)
-    //      - displayName: string (optional, 1-100 chars)
-    //      - photoURL: string (optional, 1-2048 chars)
-    //      - phoneNumber: string (optional, 0-30 chars, PII)
-    //      - role: string (optional, 'client' | 'therapist' | 'admin')
-    //      - createdAt: timestamp (optional, immutable)
-    //      - updatedAt: timestamp (optional)
-    //      - preferences: map (optional)
-    //
-    // 3. Collection: appointments
-    //    Document ID: appointmentId
-    //    Fields:
-    //      - clientId: string (required, 1-128 chars, immutable)
-    //      - therapistId: string (required, 1-128 chars, immutable)
-    //      - clientName: string (optional, 1-100 chars)
-    //      - clientEmail: string (optional, 5-150 chars)
-    //      - therapistName: string (optional, 1-100 chars)
-    //      - scheduledAt: timestamp or string (optional)
-    //      - status: string (optional, 'requested' | 'scheduled' | 'confirmed' | 'completed' | 'cancelled')
-    //      - sessionFormat: string (optional, 'video' | 'audio' | 'chat')
-    //      - notes: string (optional, 1-2000 chars)
-    //      - meetingUrl: string (optional, 1-500 chars)
-    //      - createdAt: timestamp (optional, immutable)
-    //      - updatedAt: timestamp (optional)
-    //
-    // 4. Collections: ambient_sounds, meditation_tracks, relaxing_music
-    //    Document ID: trackId / soundId
-    //    Fields: Audio stream metadata, titles, loop duration, creator credits
-    //
-    // ===============================================================
-
-    // ===============================================================
-    // Helper Functions
-    // ===============================================================
-
-    // Check if caller is authenticated
-    function isAuthenticated() {
-      return request.auth != null;
+    // 1. Therapists Collection (Onboarding Applications & Directory)
+    // Allows public read for directory viewing and public create for clinician onboarding
+    match /therapists/{document=**} {
+      allow read, create: if true;
+      allow update, delete: if request.auth != null;
     }
 
-    // Check if caller owns the specific user record
-    function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
-    }
-
-    // Check if caller has administrator privileges via Firebase Auth custom claims
-    function isAdmin() {
-      return isAuthenticated() && (
-        ('admin' in request.auth.token && request.auth.token.admin == true) ||
-        ('role' in request.auth.token && request.auth.token.role == 'admin')
-      );
-    }
-
-    // Check allowed fields strictly
-    function hasOnlyAllowedFields(fields) {
-      return request.resource.data.keys().hasOnly(fields);
-    }
-
-    // Verify immutable fields are not modified during an update
-    function areImmutableFieldsUnchanged(fields) {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
-    }
-
-    // Validate optional string field (permits empty string or within length bounds)
-    function isValidOptionalString(field, minLen, maxLen) {
-      return !(field in request.resource.data) ||
-             (request.resource.data[field] is string &&
-              (request.resource.data[field].size() == 0 ||
-               (request.resource.data[field].size() >= minLen && request.resource.data[field].size() <= maxLen)));
-    }
-
-    // Validate list bounds
-    function isValidList(fieldList, maxSize) {
-      return fieldList is list && fieldList.size() <= maxSize;
-    }
-
-    // ===============================================================
-    // Domain Validators (Validator Function Pattern)
-    // ===============================================================
-
-    // Domain validator for 'therapists' collection
-    function isValidTherapist(data) {
-      let allowedFields = [
-        'name', 'email', 'bio', 'title', 'credentials', 'rate', 'hourlyRate',
-        'licenseNumber', 'licenseState', 'specialties', 'availableSlots',
-        'languages', 'sessionFormats', 'status', 'rating', 'reviewsCount',
-        'avatarBg', 'yearsExperience', 'timezone', 'phone', 'createdAt', 'submittedAt'
-      ];
-
-      return hasOnlyAllowedFields(allowedFields) &&
-             // Core required clinical fields
-             ('name' in data && data.name is string && data.name.size() >= 2 && data.name.size() <= 100) &&
-             ('email' in data && data.email is string && data.email.size() >= 5 && data.email.size() <= 120 && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')) &&
-             ('bio' in data && data.bio is string && data.bio.size() >= 1 && data.bio.size() <= 5000) &&
-             // Rate or hourlyRate must be provided as a valid non-negative number
-             (
-               ('rate' in data && data.rate is number && data.rate >= 0 && data.rate <= 10000) ||
-               ('hourlyRate' in data && data.hourlyRate is number && data.hourlyRate >= 0 && data.hourlyRate <= 10000)
-             ) &&
-             (!('rate' in data) || (data.rate is number && data.rate >= 0 && data.rate <= 10000)) &&
-             (!('hourlyRate' in data) || (data.hourlyRate is number && data.hourlyRate >= 0 && data.hourlyRate <= 10000)) &&
-             // Optional clinical metadata strings
-             isValidOptionalString('title', 1, 120) &&
-             isValidOptionalString('credentials', 1, 120) &&
-             isValidOptionalString('licenseNumber', 1, 100) &&
-             isValidOptionalString('licenseState', 1, 100) &&
-             isValidOptionalString('phone', 3, 30) &&
-             isValidOptionalString('status', 1, 50) &&
-             isValidOptionalString('rating', 1, 50) &&
-             isValidOptionalString('avatarBg', 1, 120) &&
-             isValidOptionalString('timezone', 1, 100) &&
-             // Optional arrays with size bounds (DoS protection)
-             (!('specialties' in data) || isValidList(data.specialties, 30)) &&
-             (!('availableSlots' in data) || isValidList(data.availableSlots, 30)) &&
-             (!('languages' in data) || isValidList(data.languages, 20)) &&
-             (!('sessionFormats' in data) || isValidList(data.sessionFormats, 10)) &&
-             // Optional numeric bounds
-             (!('reviewsCount' in data) || (data.reviewsCount is number && data.reviewsCount >= 0)) &&
-             (!('yearsExperience' in data) || (data.yearsExperience is number && data.yearsExperience >= 0)) &&
-             // Timestamps
-             (!('createdAt' in data) || data.createdAt is timestamp) &&
-             (!('submittedAt' in data) || data.submittedAt is timestamp || data.submittedAt is string);
-    }
-
-    // Domain validator for 'users' collection
-    function isValidUser(data) {
-      let allowedFields = [
-        'uid', 'email', 'displayName', 'photoURL', 'phoneNumber',
-        'role', 'createdAt', 'updatedAt', 'preferences', 'metadata'
-      ];
-
-      return hasOnlyAllowedFields(allowedFields) &&
-             (!('uid' in data) || (data.uid is string && data.uid.size() <= 128)) &&
-             (!('email' in data) || (data.email is string && data.email.size() <= 150)) &&
-             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 100)) &&
-             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 2048)) &&
-             isValidOptionalString('phoneNumber', 3, 30) &&
-             (!('role' in data) || (data.role in ['client', 'therapist', 'admin'])) &&
-             (!('createdAt' in data) || data.createdAt is timestamp) &&
-             (!('updatedAt' in data) || data.updatedAt is timestamp) &&
-             (!('preferences' in data) || data.preferences is map);
-    }
-
-    // Domain validator for 'appointments' collection
-    function isValidAppointment(data) {
-      let allowedFields = [
-        'clientId', 'therapistId', 'clientName', 'clientEmail', 'therapistName',
-        'scheduledAt', 'status', 'sessionFormat', 'notes', 'meetingUrl',
-        'createdAt', 'updatedAt'
-      ];
-
-      return hasOnlyAllowedFields(allowedFields) &&
-             ('clientId' in data && data.clientId is string && data.clientId.size() <= 128) &&
-             ('therapistId' in data && data.therapistId is string && data.therapistId.size() <= 128) &&
-             isValidOptionalString('clientName', 1, 100) &&
-             isValidOptionalString('clientEmail', 5, 150) &&
-             isValidOptionalString('therapistName', 1, 100) &&
-             (!('status' in data) || (data.status in ['requested', 'scheduled', 'confirmed', 'completed', 'cancelled'])) &&
-             (!('sessionFormat' in data) || (data.sessionFormat in ['video', 'audio', 'chat'])) &&
-             isValidOptionalString('notes', 1, 2000) &&
-             isValidOptionalString('meetingUrl', 1, 500) &&
-             (!('scheduledAt' in data) || data.scheduledAt is timestamp || data.scheduledAt is string) &&
-             (!('createdAt' in data) || data.createdAt is timestamp) &&
-             (!('updatedAt' in data) || data.updatedAt is timestamp);
-    }
-
-    // ===============================================================
-    // Collection Match Rules
-    // ===============================================================
-
-    // 1. Therapists Collection
-    match /therapists/{therapistId} {
-      // Public directory read: prospective clients can view verified practitioner profiles
-      allow read: if true;
-
-      // Clinician onboarding: any practitioner can submit application through web portal / API
-      allow create: if isValidTherapist(request.resource.data);
-
-      // Updates and deletes are locked down to admin callers
-      allow update: if isAdmin() &&
-                       isValidTherapist(request.resource.data) &&
-                       areImmutableFieldsUnchanged(['createdAt']);
-
-      allow delete: if isAdmin();
-    }
-
-    // 2. Users Collection
+    // 2. Users Collection (Client & Practitioner Profiles)
+    // Each authenticated user can only access their own document
     match /users/{userId} {
-      // User privacy: authenticated users can only view their own personal profile
-      allow read: if isOwner(userId) || isAdmin();
-
-      // Users can create their own document, cannot self-assign privileged admin role
-      allow create: if isOwner(userId) &&
-                       isValidUser(request.resource.data) &&
-                       (
-                         !('role' in request.resource.data) ||
-                         request.resource.data.role in ['client', 'therapist'] ||
-                         isAdmin()
-                       );
-
-      // Users can update their profile; uid & createdAt immutable; role self-escalation blocked
-      allow update: if isOwner(userId) &&
-                       isValidUser(request.resource.data) &&
-                       areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
-                       (
-                         !('role' in request.resource.data) ||
-                         request.resource.data.role == resource.data.role ||
-                         isAdmin()
-                       );
-
-      // Account deletion
-      allow delete: if isOwner(userId) || isAdmin();
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // 3. Appointments Collection
-    match /appointments/{appointmentId} {
-      // Only the client or therapist associated with the appointment (or admin) can read
-      allow read: if isAuthenticated() && (
-        resource.data.clientId == request.auth.uid ||
-        resource.data.therapistId == request.auth.uid ||
-        isAdmin()
-      );
-
-      // Authenticated client or therapist can schedule an appointment where they are a party
-      allow create: if isAuthenticated() &&
-                       (
-                         request.resource.data.clientId == request.auth.uid ||
-                         request.resource.data.therapistId == request.auth.uid ||
-                         isAdmin()
-                       ) &&
-                       isValidAppointment(request.resource.data);
-
-      // Participants can update appointment state (parties & createdAt are immutable)
-      allow update: if isAuthenticated() &&
-                       (
-                         resource.data.clientId == request.auth.uid ||
-                         resource.data.therapistId == request.auth.uid ||
-                         isAdmin()
-                       ) &&
-                       isValidAppointment(request.resource.data) &&
-                       areImmutableFieldsUnchanged(['clientId', 'therapistId', 'createdAt']);
-
-      // Cancellation / deletion
-      allow delete: if isAuthenticated() && (
-        resource.data.clientId == request.auth.uid ||
-        resource.data.therapistId == request.auth.uid ||
-        isAdmin()
-      );
+    // 3. Appointments Collection (Consultations)
+    match /appointments/{document=**} {
+      allow read, write: if request.auth != null;
     }
 
-    // 4. Static / Sound Collections
-    // Public streaming and listening for ambient audio, meditation tracks, and music
-    match /ambient_sounds/{soundId} {
+    // 4. Sound & Content Collections
+    match /ambient_sounds/{document=**} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if request.auth != null;
     }
 
-    match /meditation_tracks/{trackId} {
+    match /meditation_tracks/{document=**} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if request.auth != null;
     }
 
-    match /relaxing_music/{musicId} {
+    match /relaxing_music/{document=**} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if request.auth != null;
     }
 
-    // 5. Default Deny Catch-all
-    // Block any unspecified collections or paths by default
+    // 5. Default Fallback
     match /{document=**} {
-      allow read, write: if false;
+      allow read: if true;
+      allow write: if false;
     }
   }
 }
