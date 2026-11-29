@@ -1,16 +1,22 @@
-import React, { useState } from 'react';
-import { Video, Mic, MicOff, VideoOff, Star, ShieldCheck, PhoneCall, UserCheck, Stethoscope } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Video, Mic, MicOff, VideoOff, Star, ShieldCheck, PhoneCall, UserCheck, Stethoscope, UserPlus, CheckCircle2, Clock } from 'lucide-react';
 import { AdaptiveScreenshotFrame } from './AdaptiveScreenshotFrame';
 import { soundEngine } from '../utils/audio';
+import { TherapistOnboardingModal } from './TherapistOnboardingModal';
+import { subscribeToTherapists, TherapistRecord } from '../lib/firebase';
 
 export const TherapySection: React.FC = () => {
   const [role, setRole] = useState<'client' | 'therapist'>('client');
   const [isCallActive, setIsCallActive] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(false);
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const [liveTherapists, setLiveTherapists] = useState<TherapistRecord[]>([]);
 
-  const therapists = [
+  // Default featured clinicians
+  const defaultTherapists = [
     {
+      id: 'dr_elena_vance',
       name: 'Dr. Elena Vance, PsyD',
       title: 'Clinical Neuro-Psychologist',
       specialty: 'Trauma & Autonomic Regulation',
@@ -18,8 +24,10 @@ export const TherapySection: React.FC = () => {
       rating: '4.98 (124 reviews)',
       bio: 'Specializing in polyvagal autonomic stabilization, EMDR somatic therapy, and mindfulness-based cognitive healing.',
       avatarBg: 'bg-pop-lime text-pop-forest border-pop-forest',
+      status: 'active' as const,
     },
     {
+      id: 'marcus_sterling',
       name: 'Marcus Sterling, LMFT',
       title: 'Licensed Somatic Therapist',
       specialty: 'High-Stress Anxiety & Burnout',
@@ -27,7 +35,32 @@ export const TherapySection: React.FC = () => {
       rating: '4.95 (98 reviews)',
       bio: 'Helping high-performance founders and creatives dismantle chronic tension and build sustainable mental presence.',
       avatarBg: 'bg-pop-periwinkle text-slate-900 border-blue-400',
+      status: 'active' as const,
     },
+  ];
+
+  // Subscribe to real-time Firestore therapists
+  useEffect(() => {
+    const unsubscribe = subscribeToTherapists((records) => {
+      setLiveTherapists(records);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Merge default therapists with real-time Firestore onboarded clinicians
+  const combinedTherapists = [
+    ...defaultTherapists,
+    ...liveTherapists.map((rec) => ({
+      id: rec.id,
+      name: rec.name,
+      title: rec.title,
+      specialty: rec.specialties && rec.specialties.length > 0 ? rec.specialties.join(' • ') : 'Somatic Care',
+      rate: `$${rec.rate} / 50 min`,
+      rating: rec.rating || '5.0 (New Clinician)',
+      bio: rec.bio,
+      avatarBg: rec.avatarBg || 'bg-pop-yellow text-slate-900 border-amber-400',
+      status: rec.status || 'pending_verification',
+    })),
   ];
 
   return (
@@ -48,70 +81,113 @@ export const TherapySection: React.FC = () => {
             instilll biometric telemetry and bilateral audio protocols.
           </p>
 
-          {/* Dual-Role Switcher */}
-          <div className="inline-flex flex-wrap justify-center items-center gap-1.5 sm:gap-2 p-1.5 rounded-3xl sm:rounded-full bg-white border-2 border-slate-900/10 mt-8 shadow-cartoon-sm" role="group" aria-label="Telehealth perspective selector">
-            <button
-              type="button"
-              onClick={() => {
-                setRole('client');
-                soundEngine.playStepClick();
-              }}
-              aria-label="Switch to Client View"
-              data-cursor="pointer"
-              className={`px-4 xs:px-5 py-2 rounded-full text-xs font-bold tracking-wider uppercase transition-all flex items-center gap-2 ${
-                role === 'client'
-                  ? 'bg-pop-lime text-pop-forest border border-pop-forest shadow-sm'
-                  : 'text-slate-600 hover:text-slate-950'
-              }`}
-            >
-              <UserCheck className="w-3.5 h-3.5" />
-              <span>Client View</span>
-            </button>
+          {/* Dual-Role Switcher & Onboard Button */}
+          <div className="flex flex-wrap justify-center items-center gap-3 mt-8">
+            <div className="inline-flex flex-wrap justify-center items-center gap-1.5 sm:gap-2 p-1.5 rounded-3xl sm:rounded-full bg-white border-2 border-slate-900/10 shadow-cartoon-sm" role="group" aria-label="Telehealth perspective selector">
+              <button
+                type="button"
+                onClick={() => {
+                  setRole('client');
+                  soundEngine.playStepClick();
+                }}
+                aria-label="Switch to Client View"
+                data-cursor="pointer"
+                className={`px-4 xs:px-5 py-2 rounded-full text-xs font-bold tracking-wider uppercase transition-all flex items-center gap-2 ${
+                  role === 'client'
+                    ? 'bg-pop-lime text-pop-forest border border-pop-forest shadow-sm'
+                    : 'text-slate-600 hover:text-slate-950'
+                }`}
+              >
+                <UserCheck className="w-3.5 h-3.5" />
+                <span>Client View</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setRole('therapist');
+                  soundEngine.playStepClick();
+                }}
+                aria-label="Switch to Therapist View"
+                data-cursor="pointer"
+                className={`px-4 xs:px-5 py-2 rounded-full text-xs font-bold tracking-wider uppercase transition-all flex items-center gap-2 ${
+                  role === 'therapist'
+                    ? 'bg-pop-yellow text-slate-900 border border-amber-400 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-950'
+                }`}
+              >
+                <Stethoscope className="w-3.5 h-3.5" />
+                <span>Therapist View</span>
+              </button>
+            </div>
 
             <button
               type="button"
               onClick={() => {
-                setRole('therapist');
-                soundEngine.playStepClick();
+                soundEngine.playBreatheBell();
+                setIsOnboardingOpen(true);
               }}
-              aria-label="Switch to Therapist View"
+              aria-label="Onboard as a Licensed Clinician"
               data-cursor="pointer"
-              className={`px-4 xs:px-5 py-2 rounded-full text-xs font-bold tracking-wider uppercase transition-all flex items-center gap-2 ${
-                role === 'therapist'
-                  ? 'bg-pop-yellow text-slate-900 border border-amber-400 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-950'
-              }`}
+              className="px-5 py-2.5 rounded-full bg-slate-950 text-white hover:bg-slate-800 text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 shadow-cartoon-sm"
             >
-              <Stethoscope className="w-3.5 h-3.5" />
-              <span>Therapist View</span>
+              <UserPlus className="w-4 h-4 text-pop-lime" />
+              <span>Onboard Clinician</span>
             </button>
           </div>
         </div>
 
         {/* Content Body */}
         {role === 'client' ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Therapist Directory */}
             <div className="lg:col-span-6 flex flex-col gap-5">
-              <h3 className="text-xl font-bold text-slate-900 mb-2">Certified Clinical Directory</h3>
-              {therapists.map((doc, idx) => (
+              <div className="flex items-center justify-between mb-2">
+                <div>
+                  <h3 className="text-xl font-bold text-slate-900">Certified Clinical Directory</h3>
+                  <p className="text-xs text-slate-500 font-mono">
+                    {combinedTherapists.length} Licensed Practitioners • Live Firestore Sync
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playStepClick();
+                    setIsOnboardingOpen(true);
+                  }}
+                  className="text-xs font-bold font-mono text-pop-forest hover:underline flex items-center gap-1"
+                >
+                  <span>+ Join Network</span>
+                </button>
+              </div>
+
+              {combinedTherapists.map((doc) => (
                 <div
-                  key={idx}
+                  key={doc.id}
                   className="bg-white rounded-3xl p-6 sm:p-7 border-2 border-slate-900/10 shadow-cartoon-sm hover:border-pop-forest transition-all"
                 >
                   <div className="flex items-start justify-between gap-4 mb-3">
                     <div className="flex items-center gap-3.5">
-                      <div className={`w-14 h-14 rounded-2xl ${doc.avatarBg} border-2 flex items-center justify-center font-bold text-xl shadow-cartoon-sm`}>
-                        {doc.name[4]}
+                      <div className={`w-14 h-14 rounded-2xl ${doc.avatarBg} border-2 flex items-center justify-center font-bold text-xl shadow-cartoon-sm flex-shrink-0`}>
+                        {doc.name.replace(/^(Dr\.|Mr\.|Ms\.|Mrs\.)\s*/i, '')[0] || 'C'}
                       </div>
                       <div>
-                        <h4 className="text-base font-bold text-slate-900">{doc.name}</h4>
-                        <div className="text-xs text-pop-forest font-bold font-mono">{doc.specialty}</div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="text-base font-bold text-slate-900">{doc.name}</h4>
+                          {doc.status === 'pending_verification' && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-mono font-bold">
+                              <Clock className="w-3 h-3" />
+                              <span>New Application</span>
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-500 font-semibold">{doc.title}</div>
+                        <div className="text-[11px] text-pop-forest font-bold font-mono mt-0.5">{doc.specialty}</div>
                       </div>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right flex-shrink-0">
                       <div className="text-sm font-bold text-slate-900">{doc.rate}</div>
-                      <div className="flex items-center gap-1 text-xs text-amber-500 font-bold">
+                      <div className="flex items-center gap-1 text-xs text-amber-500 font-bold justify-end">
                         <Star className="w-3.5 h-3.5 fill-current" />
                         <span>{doc.rating}</span>
                       </div>
@@ -140,10 +216,30 @@ export const TherapySection: React.FC = () => {
                   </div>
                 </div>
               ))}
+
+              {/* Onboarding Callout Card */}
+              <div className="p-5 rounded-3xl bg-pop-lime/20 border-2 border-pop-forest/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-2">
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900">Are you a licensed clinician?</h4>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Join our HIPAA-compliant network, set your own rates, and connect with clients seeking autonomic regulation.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playBreatheBell();
+                    setIsOnboardingOpen(true);
+                  }}
+                  className="px-5 py-2.5 rounded-full bg-pop-lime text-pop-forest border-2 border-pop-forest text-xs font-bold whitespace-nowrap hover:bg-lime-300 transition-colors shadow-cartoon-sm"
+                >
+                  Onboard Today
+                </button>
+              </div>
             </div>
 
             {/* Live Video Consultation Mockup */}
-            <div className="lg:col-span-6 flex flex-col items-center">
+            <div className="lg:col-span-6 flex flex-col items-center sticky top-28">
               <div className="w-full max-w-md rounded-[40px] bg-white p-4 border-2 border-slate-900/15 shadow-cartoon relative overflow-hidden">
                 <div className="relative aspect-[9/13] rounded-[30px] overflow-hidden bg-slate-900 border border-slate-800 flex flex-col justify-between p-4">
                   {/* Doctor Video Stream */}
@@ -224,7 +320,7 @@ export const TherapySection: React.FC = () => {
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center max-w-6xl mx-auto">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start max-w-6xl mx-auto">
             <div className="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-8 border-2 border-slate-900/10 shadow-cartoon-sm">
               <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
                 <div>
@@ -234,6 +330,29 @@ export const TherapySection: React.FC = () => {
                 <span className="px-3.5 py-1.5 rounded-full bg-pop-yellow text-slate-900 text-xs font-mono font-bold">
                   Therapist Mode Active
                 </span>
+              </div>
+
+              {/* Onboarding Quick Action Banner */}
+              <div className="p-4 rounded-2xl bg-pop-yellow/30 border border-amber-300 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-bold">
+                    <UserPlus className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900">Practitioner Onboarding System</h4>
+                    <p className="text-[11px] text-slate-600">Submit new credential applications directly to Firestore & Vercel API.</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playBreatheBell();
+                    setIsOnboardingOpen(true);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-slate-950 text-white text-xs font-bold uppercase tracking-wider hover:bg-slate-800 transition-colors shadow-sm self-start sm:self-auto"
+                >
+                  Onboard Practitioner
+                </button>
               </div>
 
               <div className="space-y-4">
@@ -261,6 +380,29 @@ export const TherapySection: React.FC = () => {
                   </div>
                 ))}
               </div>
+
+              {/* Onboarded Practitioners Summary in Portal */}
+              {liveTherapists.length > 0 && (
+                <div className="mt-6 pt-6 border-t border-slate-100">
+                  <h4 className="text-xs font-mono font-bold uppercase text-slate-500 mb-3">
+                    Recently Onboarded Practitioners ({liveTherapists.length})
+                  </h4>
+                  <div className="space-y-2">
+                    {liveTherapists.map((rec) => (
+                      <div key={rec.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          <span className="font-bold text-slate-900">{rec.name}</span>
+                          <span className="text-slate-500 font-mono">({rec.licenseState})</span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-pop-lime/50 text-pop-forest text-[10px] font-mono font-bold uppercase">
+                          {rec.status || 'Pending'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="lg:col-span-5 flex flex-col items-center">
@@ -276,6 +418,15 @@ export const TherapySection: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Therapist Onboarding Modal */}
+      <TherapistOnboardingModal
+        isOpen={isOnboardingOpen}
+        onClose={() => setIsOnboardingOpen(false)}
+        onSuccess={() => {
+          // Re-fetch or auto-updated via Firestore listener
+        }}
+      />
     </section>
   );
 };
