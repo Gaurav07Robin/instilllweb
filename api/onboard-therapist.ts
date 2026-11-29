@@ -95,10 +95,26 @@ export default async function handler(req: any, res: any) {
       name: { stringValue: sanitizedRecord.name },
       email: { stringValue: sanitizedRecord.email },
       title: { stringValue: sanitizedRecord.title },
+      credentials: { stringValue: sanitizedRecord.title },
       licenseNumber: { stringValue: sanitizedRecord.licenseNumber },
       licenseState: { stringValue: sanitizedRecord.licenseState },
       bio: { stringValue: sanitizedRecord.bio },
       rate: { integerValue: String(sanitizedRecord.rate) },
+      hourlyRate: { integerValue: String(sanitizedRecord.rate) },
+      availableSlots: {
+        arrayValue: {
+          values: [
+            { stringValue: 'Today 3:00 PM' },
+            { stringValue: 'Tomorrow 10:00 AM' },
+            { stringValue: 'Thursday 2:00 PM' }
+          ]
+        }
+      },
+      languages: {
+        arrayValue: {
+          values: [{ stringValue: 'English' }]
+        }
+      },
       status: { stringValue: sanitizedRecord.status },
       rating: { stringValue: sanitizedRecord.rating },
       reviewsCount: { integerValue: String(sanitizedRecord.reviewsCount) },

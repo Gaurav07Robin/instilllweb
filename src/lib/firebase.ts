@@ -56,11 +56,13 @@ if (typeof window !== "undefined") {
 export interface TherapistApplication {
   name: string;
   title: string;
+  credentials?: string;
   licenseNumber: string;
   licenseState: string;
   specialties: string[];
   bio: string;
-  rate: number; // e.g. 150 (USD per 50-minute session)
+  rate: number;
+  hourlyRate?: number;
   email: string;
   phone?: string;
   sessionFormats: ('video' | 'audio' | 'chat')[];
@@ -70,10 +72,33 @@ export interface TherapistApplication {
   reviewsCount?: number;
   yearsExperience?: number;
   timezone?: string;
+  availableSlots?: string[];
+  languages?: string[];
 }
 
-export interface TherapistRecord extends TherapistApplication {
+export interface TherapistRecord {
   id: string;
+  name: string;
+  title?: string;
+  credentials?: string;
+  licenseNumber?: string;
+  licenseState?: string;
+  specialties?: string[];
+  specialty?: string;
+  bio: string;
+  rate?: number;
+  hourlyRate?: number;
+  email?: string;
+  phone?: string;
+  sessionFormats?: ('video' | 'audio' | 'chat')[];
+  status?: 'pending_verification' | 'active' | 'archived';
+  avatarBg?: string;
+  rating?: string;
+  reviewsCount?: number;
+  yearsExperience?: number;
+  timezone?: string;
+  availableSlots?: string[];
+  languages?: string[];
   createdAt?: any;
 }
 
@@ -85,8 +110,23 @@ export interface TherapistRecord extends TherapistApplication {
 export async function onboardTherapist(
   data: TherapistApplication
 ): Promise<{ success: boolean; id: string; source: 'api' | 'firestore' }> {
+  const numericRate = Number(data.rate || data.hourlyRate || 140);
+  const displayTitle = data.title || data.credentials || 'Licensed Practitioner';
+
   const payload = {
     ...data,
+    name: data.name,
+    title: displayTitle,
+    credentials: displayTitle,
+    rate: numericRate,
+    hourlyRate: numericRate,
+    availableSlots: data.availableSlots || [
+      'Today 3:00 PM',
+      'Tomorrow 10:00 AM',
+      'Thursday 2:00 PM',
+    ],
+    languages: data.languages || ['English'],
+    specialties: data.specialties && data.specialties.length > 0 ? data.specialties : ['Somatic Care', 'Integrative Wellness'],
     status: data.status || 'pending_verification',
     rating: data.rating || '5.0 (New Clinician)',
     reviewsCount: data.reviewsCount || 0,

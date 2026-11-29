@@ -70,17 +70,24 @@ export const TherapySection: React.FC = () => {
   // Merge default therapists with real-time Firestore onboarded clinicians
   const combinedTherapists = [
     ...defaultTherapists,
-    ...liveTherapists.map((rec) => ({
-      id: rec.id,
-      name: rec.name,
-      title: rec.title,
-      specialty: rec.specialties && rec.specialties.length > 0 ? rec.specialties.join(' • ') : 'Somatic Care',
-      rate: `$${rec.rate} / 50 min`,
-      rating: rec.rating || '5.0 (New Clinician)',
-      bio: rec.bio,
-      avatarBg: rec.avatarBg || 'bg-pop-yellow text-slate-900 border-amber-400',
-      status: rec.status || 'pending_verification',
-    })),
+    ...liveTherapists.map((rec) => {
+      const displayRate = rec.rate || rec.hourlyRate || 140;
+      const displayTitle = rec.title || rec.credentials || 'Licensed Practitioner';
+      const displaySpecialty = rec.specialties && rec.specialties.length > 0
+        ? rec.specialties.join(' • ')
+        : (rec.credentials ? `${rec.credentials} • Telehealth` : 'Somatic Care');
+      return {
+        id: rec.id,
+        name: rec.name || 'Practitioner',
+        title: displayTitle,
+        specialty: displaySpecialty,
+        rate: `$${displayRate} / 50 min`,
+        rating: rec.rating || '5.0 (Verified Clinician)',
+        bio: rec.bio || 'Compassionate mental wellbeing support and somatic guidance.',
+        avatarBg: rec.avatarBg || 'bg-pop-yellow text-slate-900 border-amber-400',
+        status: rec.status || 'active',
+      };
+    }),
   ];
 
   return (
