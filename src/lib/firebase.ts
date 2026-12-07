@@ -15,27 +15,46 @@ import {
   DocumentData,
   QuerySnapshot
 } from "firebase/firestore";
-import { getAuth, Auth } from "firebase/auth";
+import { getAuth, Auth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, updateProfile, User } from "firebase/auth";
 
-// Web app's Firebase configuration
+export type FirebaseUser = User;
+
+// Primary Web App Firebase Configuration (Authentication & Analytics)
 export const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyAsfVqh6wsuJ7AaLksj4-HtwmQBH9U7FbQ",
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "still-wellness-cd4d4.firebaseapp.com",
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "still-wellness-cd4d4",
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "still-wellness-cd4d4.firebasestorage.app",
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "1044318322389",
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:1044318322389:web:5a5c31a7321d851c6f2c5c",
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || "G-7KECK0FC13"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyAZm_x1uLiXbm5qGEHfT9TRZz9jaqki3rc",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "instillweb-website.firebaseapp.com",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "instillweb-website",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "instillweb-website.firebasestorage.app",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "858285177636",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:858285177636:web:63b52934a101c0818cd1b1",
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || "G-TB9XBXLFJE"
 };
 
-// Initialize Firebase App (singleton pattern)
+// Dedicated Therapist Firestore Configuration (preserves existing clinical directory DB)
+const therapistsFirebaseConfig = {
+  apiKey: import.meta.env.VITE_THERAPISTS_FIREBASE_API_KEY || "AIzaSyAsfVqh6wsuJ7AaLksj4-HtwmQBH9U7FbQ",
+  authDomain: import.meta.env.VITE_THERAPISTS_FIREBASE_AUTH_DOMAIN || "still-wellness-cd4d4.firebaseapp.com",
+  projectId: import.meta.env.VITE_THERAPISTS_FIREBASE_PROJECT_ID || "still-wellness-cd4d4",
+  storageBucket: import.meta.env.VITE_THERAPISTS_FIREBASE_STORAGE_BUCKET || "still-wellness-cd4d4.firebasestorage.app",
+  messagingSenderId: import.meta.env.VITE_THERAPISTS_FIREBASE_MESSAGING_SENDER_ID || "1044318322389",
+  appId: import.meta.env.VITE_THERAPISTS_FIREBASE_APP_ID || "1:1044318322389:web:5a5c31a7321d851c6f2c5c",
+  measurementId: import.meta.env.VITE_THERAPISTS_FIREBASE_MEASUREMENT_ID || "G-7KECK0FC13"
+};
+
+// Initialize Primary Firebase App (singleton pattern)
 export const app: FirebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
-// Initialize Cloud Firestore
-export const db: Firestore = getFirestore(app);
+// Initialize Therapist Directory App (named secondary app so existing Firestore directory continues working)
+const therapistsApp: FirebaseApp =
+  getApps().find((existing) => existing.name === "therapists-directory") ||
+  initializeApp(therapistsFirebaseConfig, "therapists-directory");
 
-// Initialize Firebase Auth
+// Initialize Cloud Firestore (Therapist Directory)
+export const db: Firestore = getFirestore(therapistsApp);
+
+// Initialize Firebase Auth (Primary App)
 export const auth: Auth = getAuth(app);
+const googleProvider = new GoogleAuthProvider();
 
 // Initialize Analytics (Safe for SSR / Non-browser environments)
 export let analytics: Analytics | null = null;
@@ -50,6 +69,40 @@ if (typeof window !== "undefined") {
 }
 
 // ----------------------------------------------------
+// Authentication Helpers
+// ----------------------------------------------------
+
+export async function signInWithEmail(email: string, password: string): Promise<User> {
+  const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return credential.user;
+}
+
+export async function signUpWithEmail(
+  email: string,
+  password: string,
+  displayName?: string
+): Promise<User> {
+  const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  if (displayName && displayName.trim()) {
+    await updateProfile(credential.user, { displayName: displayName.trim() });
+  }
+  return credential.user;
+}
+
+export async function signInWithGoogle(): Promise<User> {
+  const credential = await signInWithPopup(auth, googleProvider);
+  return credential.user;
+}
+
+export async function logoutUser(): Promise<void> {
+  await signOut(auth);
+}
+
+export function subscribeToAuthState(callback: (user: User | null) => void): () => void {
+  return onAuthStateChanged(auth, callback);
+}
+
+// ----------------------------------------------------
 // Therapist Onboarding Types & Helper Functions
 // ----------------------------------------------------
 
@@ -57,12 +110,14 @@ export interface TherapistApplication {
   name: string;
   title: string;
   credentials?: string;
-  licenseNumber: string;
-  licenseState: string;
+  licenseNumber?: string;
+  licenseState?: string;
   specialties: string[];
   bio: string;
   rate: number;
   hourlyRate?: number;
+  sessionMinutes?: number;
+  currency?: 'INR' | 'USD';
   email: string;
   phone?: string;
   sessionFormats: ('video' | 'audio' | 'chat')[];
@@ -88,6 +143,8 @@ export interface TherapistRecord {
   bio: string;
   rate?: number;
   hourlyRate?: number;
+  sessionMinutes?: number;
+  currency?: 'INR' | 'USD';
   email?: string;
   phone?: string;
   sessionFormats?: ('video' | 'audio' | 'chat')[];
@@ -110,16 +167,21 @@ export interface TherapistRecord {
 export async function onboardTherapist(
   data: TherapistApplication
 ): Promise<{ success: boolean; id: string; source: 'api' | 'firestore' }> {
-  const numericRate = Number(data.rate || data.hourlyRate || 140);
-  const displayTitle = data.title || data.credentials || 'Licensed Practitioner';
+  const numericRate = Number(data.rate || data.hourlyRate || 1000);
+  const numericMinutes = Number(data.sessionMinutes || 50);
+  const displayTitle = data.title || data.credentials || 'Counselling Psychologist';
 
   const payload = {
     ...data,
     name: data.name,
     title: displayTitle,
     credentials: displayTitle,
+    licenseNumber: data.licenseNumber?.trim() || '',
+    licenseState: data.licenseState?.trim() || '',
     rate: numericRate,
     hourlyRate: numericRate,
+    sessionMinutes: numericMinutes,
+    currency: data.currency || 'INR',
     availableSlots: data.availableSlots || [
       'Today 3:00 PM',
       'Tomorrow 10:00 AM',

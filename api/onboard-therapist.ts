@@ -33,6 +33,8 @@ export default async function handler(req: any, res: any) {
       specialties,
       bio,
       rate,
+      sessionMinutes,
+      currency,
       phone,
       sessionFormats,
       yearsExperience,
@@ -48,30 +50,32 @@ export default async function handler(req: any, res: any) {
       return res.status(400).json({ error: 'A valid email address is required for clinical verification.' });
     }
 
-    if (!licenseNumber || typeof licenseNumber !== 'string' || licenseNumber.trim().length < 3) {
-      return res.status(400).json({ error: 'A valid clinical license number is required.' });
-    }
+    const safeLicenseNumber = typeof licenseNumber === 'string' ? licenseNumber.trim() : '';
+    const safeLicenseState = typeof licenseState === 'string' ? licenseState.trim() : '';
 
     if (!title || typeof title !== 'string') {
       return res.status(400).json({ error: 'Professional title/credentials are required (e.g. PsyD, LMFT, LCSW).' });
     }
 
     const numericRate = Number(rate);
-    if (isNaN(numericRate) || numericRate < 30 || numericRate > 1000) {
-      return res.status(400).json({ error: 'Hourly rate must be a valid number between $30 and $1,000 USD.' });
+    if (isNaN(numericRate) || numericRate < 1 || numericRate > 100000) {
+      return res.status(400).json({ error: 'Session fee must be a valid positive amount.' });
     }
+    const numericMinutes = Math.min(180, Math.max(15, Number(sessionMinutes) || 50));
 
     const sanitizedRecord = {
       name: name.trim(),
       email: email.trim().toLowerCase(),
       title: title.trim(),
-      licenseNumber: licenseNumber.trim(),
-      licenseState: (licenseState || 'Unspecified').trim(),
+      licenseNumber: safeLicenseNumber || 'Not Provided',
+      licenseState: safeLicenseState || 'Not Specified',
       specialties: Array.isArray(specialties) && specialties.length > 0
         ? specialties.map((s: string) => String(s).trim())
         : ['Somatic Regulation', 'Integrative Wellness'],
       bio: (bio || 'Licensed clinician dedicated to somatic and autonomic health.').trim(),
       rate: numericRate,
+      sessionMinutes: numericMinutes,
+      currency: currency === 'USD' ? 'USD' : 'INR',
       phone: phone ? String(phone).trim() : null,
       sessionFormats: Array.isArray(sessionFormats) && sessionFormats.length > 0 ? sessionFormats : ['video'],
       yearsExperience: Number(yearsExperience) || 1,
@@ -101,6 +105,8 @@ export default async function handler(req: any, res: any) {
       bio: { stringValue: sanitizedRecord.bio },
       rate: { integerValue: String(sanitizedRecord.rate) },
       hourlyRate: { integerValue: String(sanitizedRecord.rate) },
+      sessionMinutes: { integerValue: String(sanitizedRecord.sessionMinutes) },
+      currency: { stringValue: sanitizedRecord.currency },
       availableSlots: {
         arrayValue: {
           values: [

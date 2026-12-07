@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowDown, Palette, Volume2, ShieldCheck, Heart, Smile, UserPlus } from 'lucide-react';
+import { ArrowDown, Volume2, ShieldCheck, Heart, Smile, UserPlus } from 'lucide-react';
 import { LivingCanvas, LivingTheme } from './LivingCanvas';
 import { AdaptiveScreenshotFrame } from './AdaptiveScreenshotFrame';
 import { CartoonStickerCluster } from './CartoonStickerCluster';
@@ -24,13 +24,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     dark: './assets/screenshots/dashboard-dark.jpeg',
     cosmic: './assets/screenshots/dashboard-cosmic.jpeg',
   };
-
-  const themePills: { id: LivingTheme; label: string }[] = [
-    { id: 'CW', label: 'Clean White' },
-    { id: 'FW', label: 'Ferris Wheel' },
-    { id: 'MS', label: 'Midnight Sage' },
-    { id: 'CD', label: 'Cosmic Dusk' },
-  ];
 
   return (
     <section className="relative min-h-screen pt-32 pb-24 px-4 sm:px-8 flex flex-col justify-center overflow-hidden bg-pop-cream">
@@ -68,7 +61,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           </p>
 
           {/* CTAs */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 mb-10 w-full sm:w-auto">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 w-full sm:w-auto">
             <a
               href="#today"
               data-cursor="pointer"
@@ -103,34 +96,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               <UserPlus className="w-4 h-4 text-pop-forest flex-shrink-0" />
               <span>Onboard as Therapist</span>
             </a>
-          </div>
-
-          {/* Living Canvas Theme Quick Switcher */}
-          <div className="p-4 rounded-3xl bg-white/90 border-2 border-slate-900/10 shadow-cartoon-sm max-w-lg w-full">
-            <div className="text-xs uppercase tracking-widest text-slate-600 font-bold mb-2.5 flex items-center gap-2">
-              <Palette className="w-3.5 h-3.5 text-pop-forest" />
-              <span>Switch Living Canvas Theme</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {themePills.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => {
-                    onThemeSelect(t.id);
-                    soundEngine.playStepClick();
-                  }}
-                  data-cursor="pointer"
-                  aria-label={`Select canvas theme: ${t.label}`}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-bold transition-all ${
-                    currentTheme === t.id
-                      ? 'bg-pop-lime text-pop-forest border-2 border-pop-forest shadow-cartoon-sm'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
           </div>
         </motion.div>
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CustomCursor } from './components/CustomCursor';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
@@ -16,12 +16,62 @@ import { LivingThemesMatrix } from './components/LivingThemesMatrix';
 import { Footer } from './components/Footer';
 import { StandByClockModal } from './components/StandByClockModal';
 import { SoundscapesModal } from './components/SoundscapesModal';
+import { AuthModal } from './components/AuthModal';
+import { ProfileVerificationPage } from './components/ProfileVerificationPage';
 import { LivingTheme } from './components/LivingCanvas';
+import { FirebaseUser, subscribeToAuthState } from './lib/firebase';
 
 export const App: React.FC = () => {
   const [currentTheme, setCurrentTheme] = useState<LivingTheme>('CW');
   const [isClockModalOpen, setIsClockModalOpen] = useState(false);
   const [isSoundModalOpen, setIsSoundModalOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(null);
+  const [activePage, setActivePage] = useState<'home' | 'profile'>(() =>
+    typeof window !== 'undefined' && window.location.hash === '#profile' ? 'profile' : 'home'
+  );
+
+  const wasSignedInRef = useRef(false);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToAuthState((user) => {
+      const hadUser = wasSignedInRef.current;
+      wasSignedInRef.current = Boolean(user);
+      setCurrentUser(user);
+      if (hadUser && !user) {
+        setActivePage('home');
+        if (window.location.hash === '#profile') {
+          window.history.replaceState(null, '', '#');
+        }
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      if (window.location.hash === '#profile') {
+        setActivePage('profile');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        setActivePage('home');
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  const navigateHome = (targetHash?: string) => {
+    setActivePage('home');
+    if (targetHash && targetHash.startsWith('#')) {
+      setTimeout(() => {
+        const el = document.querySelector(targetHash);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth' });
+        }
+      }, 50);
+    }
+  };
 
   const themeCycleOrder: LivingTheme[] = ['CW', 'FW', 'MS', 'CD', 'OA', 'TP', 'ZR', 'HW', 'TD', 'LT', 'RT'];
 
@@ -50,9 +100,30 @@ export const App: React.FC = () => {
         onThemeCycle={cycleTheme}
         onOpenClockModal={() => setIsClockModalOpen(true)}
         onOpenSoundModal={() => setIsSoundModalOpen(true)}
+        currentUser={currentUser}
+        onOpenAuthModal={() => setIsAuthModalOpen(true)}
+        onOpenProfile={() => {
+          setActivePage('profile');
+          window.location.hash = 'profile';
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onNavigateHome={navigateHome}
       />
 
-      <main id="main-content">
+      {activePage === 'profile' ? (
+        <main id="main-content">
+          <ProfileVerificationPage
+            user={currentUser}
+            onBackToHome={() => {
+              setActivePage('home');
+              window.history.replaceState(null, '', '#');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        </main>
+      ) : (
+        <>
+          <main id="main-content">
         {/* Section 1: Hero with Tilted Cartoon Stickers */}
         <HeroSection
           currentTheme={currentTheme}
@@ -99,6 +170,8 @@ export const App: React.FC = () => {
 
       {/* Footer */}
       <Footer />
+        </>
+      )}
 
       {/* Fullscreen Modals */}
       <StandByClockModal
@@ -109,6 +182,12 @@ export const App: React.FC = () => {
       <SoundscapesModal
         isOpen={isSoundModalOpen}
         onClose={() => setIsSoundModalOpen(false)}
+      />
+
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        user={currentUser}
       />
     </div>
   );

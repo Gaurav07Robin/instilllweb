@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Wind, Music, Moon, Play, Volume2, CloudRain, Waves } from 'lucide-react';
+import { Wind, Music, Moon, Play, Pause, Volume2, CloudRain, Waves } from 'lucide-react';
 import { AdaptiveScreenshotFrame } from './AdaptiveScreenshotFrame';
 import { soundEngine } from '../utils/audio';
+import { getOracleTrackById, ORACLE_AUDIO_TRACKS, stopAudioElement } from '../data/oracleAudio';
 
 type PracticeMode = 'breathe' | 'heal' | 'sleep';
 type BreathingPattern = 'box' | '478' | '46' | 'equal';
@@ -55,14 +56,155 @@ export const PracticeSection: React.FC = () => {
   const [phaseSecondsLeft, setPhaseSecondsLeft] = useState(4);
 
   const [mixerLevels, setMixerLevels] = useState<{ [key: string]: number }>({
-    'Forest Rain': 65,
-    'Ocean Waves': 45,
-    'Mountain Stream': 50,
-    'Night Crickets': 30,
-    'Pink / White Noise': 20,
+    'Rain by Open Window': 65,
+    'Ocean Wave 6s Wash': 45,
+    'Patio Water Fountain': 50,
+    'Mountain Wind': 30,
+    'Night Rain & Insects': 20,
   });
+  const [isMixerPlaying, setIsMixerPlaying] = useState(false);
+  const mixerAudioMapRef = useRef<Record<string, HTMLAudioElement>>({});
+
+  const [playingHealTrackId, setPlayingHealTrackId] = useState<string | null>(null);
+  const healAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const [selectedSleepScene, setSelectedSleepScene] = useState<number>(0);
+  const [isSleepAudioPlaying, setIsSleepAudioPlaying] = useState(false);
+  const sleepAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const MIXER_TRACK_IDS: Record<string, string> = {
+    'Rain by Open Window': 'rain-open-window',
+    'Ocean Wave 6s Wash': 'ocean-wave-exhale',
+    'Patio Water Fountain': 'patio-fountain',
+    'Mountain Wind': 'mountain-wind',
+    'Night Rain & Insects': 'night-insects-rain',
+  };
+
+  const healLibraryTracks = [
+    getOracleTrackById('tibetan-singing-bowl'),
+    getOracleTrackById('acoustic-tanpura'),
+    getOracleTrackById('warm-cello'),
+    getOracleTrackById('resting-heart-60bpm'),
+  ].filter((t): t is NonNullable<typeof t> => Boolean(t));
+
+  useEffect(() => {
+    return () => {
+      Object.values(mixerAudioMapRef.current).forEach((a) => stopAudioElement(a));
+      stopAudioElement(healAudioRef.current);
+      stopAudioElement(sleepAudioRef.current);
+    };
+  }, []);
+
+  const stopAllMixer = () => {
+    Object.values(mixerAudioMapRef.current).forEach((a) => {
+      a.pause();
+    });
+    setIsMixerPlaying(false);
+  };
+
+  const toggleMixer = () => {
+    if (isMixerPlaying) {
+      stopAllMixer();
+      return;
+    }
+
+    Object.entries(MIXER_TRACK_IDS).forEach(([channelName, trackId]) => {
+      const track = getOracleTrackById(trackId);
+      if (!track) return;
+      const vol = (mixerLevels[channelName] ?? 0) / 100;
+      let audio = mixerAudioMapRef.current[channelName];
+      if (!audio) {
+        audio = new Audio(track.url);
+        audio.loop = true;
+        mixerAudioMapRef.current[channelName] = audio;
+      }
+      audio.volume = vol;
+      if (vol > 0) {
+        audio.play().catch(() => {});
+      }
+    });
+    setIsMixerPlaying(true);
+  };
+
+  const handleMixerChange = (channelName: string, val: number) => {
+    setMixerLevels((prev) => ({ ...prev, [channelName]: val }));
+    const audio = mixerAudioMapRef.current[channelName];
+    if (audio) {
+      audio.volume = val / 100;
+      if (isMixerPlaying) {
+        if (val > 0 && audio.paused) {
+          audio.play().catch(() => {});
+        } else if (val === 0 && !audio.paused) {
+          audio.pause();
+        }
+      }
+    }
+  };
+
+  const toggleHealTrack = async (trackId: string) => {
+    const track = getOracleTrackById(trackId) || ORACLE_AUDIO_TRACKS[0];
+    if (!track) return;
+
+    if (playingHealTrackId === track.id && healAudioRef.current) {
+      stopAudioElement(healAudioRef.current);
+      healAudioRef.current = null;
+      setPlayingHealTrackId(null);
+      return;
+    }
+
+    stopAudioElement(healAudioRef.current);
+    healAudioRef.current = null;
+
+    const audio = new Audio(track.url);
+    audio.loop = true;
+    healAudioRef.current = audio;
+    audio.onended = () => {
+      if (healAudioRef.current === audio) setPlayingHealTrackId(null);
+    };
+    audio.onerror = () => {
+      if (healAudioRef.current === audio) setPlayingHealTrackId(null);
+    };
+
+    try {
+      await audio.play();
+      if (healAudioRef.current === audio) setPlayingHealTrackId(track.id);
+    } catch {
+      if (healAudioRef.current === audio) setPlayingHealTrackId(null);
+    }
+  };
+
+  const toggleSleepSceneAudio = async (sceneIdx: number) => {
+    const scene = sleepScenes[sceneIdx];
+    const track = getOracleTrackById(scene.trackId);
+    if (!track) return;
+
+    if (selectedSleepScene === sceneIdx && isSleepAudioPlaying && sleepAudioRef.current) {
+      stopAudioElement(sleepAudioRef.current);
+      sleepAudioRef.current = null;
+      setIsSleepAudioPlaying(false);
+      return;
+    }
+
+    stopAudioElement(sleepAudioRef.current);
+    sleepAudioRef.current = null;
+
+    const audio = new Audio(track.url);
+    audio.loop = true;
+    sleepAudioRef.current = audio;
+    audio.onended = () => {
+      if (sleepAudioRef.current === audio) setIsSleepAudioPlaying(false);
+    };
+    audio.onerror = () => {
+      if (sleepAudioRef.current === audio) setIsSleepAudioPlaying(false);
+    };
+
+    try {
+      await audio.play();
+      if (sleepAudioRef.current === audio) setIsSleepAudioPlaying(true);
+    } catch {
+      if (sleepAudioRef.current === audio) setIsSleepAudioPlaying(false);
+    }
+  };
 
   const currentPatternConfig = breathingConfig[pattern];
   const currentPhase = currentPatternConfig.phases[phaseIndex];
@@ -99,24 +241,27 @@ export const PracticeSection: React.FC = () => {
   const sleepScenes = [
     {
       id: 'rain',
+      trackId: 'rain-open-window',
       name: 'Rain on Window',
-      desc: 'Streaking raindrops on cold glass with gentle rhythmic thunder in the distance.',
+      desc: 'Streaking raindrops on cold glass with gentle rhythmic rainfall outside.',
       img: './assets/screenshots/art-sleep-moonlight.jpeg',
       icon: CloudRain,
       ambientColor: 'rgba(143, 168, 255, 0.4)',
     },
     {
       id: 'pond',
+      trackId: 'night-insects-rain',
       name: 'Lotus Pond Bridge',
-      desc: 'Moonlit waters reflecting weeping willow boughs with twinkling fireflies.',
+      desc: 'Moonlit waters with seamless night insects and soft nocturnal rain.',
       img: './assets/screenshots/art-nature-pond.jpeg',
       icon: Waves,
       ambientColor: 'rgba(210, 245, 108, 0.45)',
     },
     {
       id: 'breeze',
+      trackId: 'mountain-wind',
       name: 'Summer Breeze Meadow',
-      desc: 'Gentle hillside gusts rustling leaves under radiant sunlight and rolling clouds.',
+      desc: 'Gentle high-altitude wind gusts rustling leaves under rolling clouds.',
       img: './assets/screenshots/art-tree-breeze.jpeg',
       icon: Wind,
       ambientColor: 'rgba(254, 214, 104, 0.45)',
@@ -371,16 +516,20 @@ export const PracticeSection: React.FC = () => {
               <div className="bg-white rounded-3xl p-6 sm:p-7 border-2 border-slate-900/10 shadow-cartoon-sm">
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <h3 className="text-lg font-bold text-slate-900">5-Channel Acoustic Nature Mixer</h3>
-                    <p className="text-xs text-slate-500">Synthesized spatial nature ambiences for deep autonomic calm</p>
+                    <h3 className="text-lg font-bold text-slate-900">5-Channel Cloud Nature Mixer</h3>
+                    <p className="text-xs text-slate-500">Live Oracle Cloud spatial nature ambiences for deep autonomic calm</p>
                   </div>
                   <button
-                    onClick={() => soundEngine.playWaterPour()}
+                    onClick={toggleMixer}
                     data-cursor="pointer"
-                    className="px-4 py-1.5 rounded-full text-xs font-bold font-mono bg-pop-lavender text-purple-950 border border-purple-300 flex items-center gap-1.5"
+                    className={`px-4 py-1.5 rounded-full text-xs font-bold font-mono border flex items-center gap-1.5 transition-colors ${
+                      isMixerPlaying
+                        ? 'bg-pop-lime text-pop-forest border-pop-forest'
+                        : 'bg-pop-lavender text-purple-950 border-purple-300'
+                    }`}
                   >
                     <Volume2 className="w-3.5 h-3.5" />
-                    <span>Test Acoustics</span>
+                    <span>{isMixerPlaying ? 'Stop Mix' : 'Play Mix'}</span>
                   </button>
                 </div>
 
@@ -398,9 +547,8 @@ export const PracticeSection: React.FC = () => {
                         value={level}
                         aria-label={`Mixer volume for ${name}`}
                         onChange={(e) => {
-                          const val = parseInt(e.target.value);
-                          setMixerLevels((prev) => ({ ...prev, [name]: val }));
-                          soundEngine.playScrubTick();
+                          const val = parseInt(e.target.value, 10);
+                          handleMixerChange(name, val);
                         }}
                         className="w-full accent-purple-600 cursor-pointer h-2 bg-slate-100 rounded-lg appearance-none"
                       />
@@ -409,35 +557,42 @@ export const PracticeSection: React.FC = () => {
                 </div>
               </div>
 
-              {/* Bilateral Tracks */}
+              {/* Cloud Acoustic Tracks */}
               <div className="bg-white rounded-3xl p-6 border-2 border-slate-900/10 shadow-cartoon-sm space-y-3">
-                <h3 className="text-sm font-bold text-slate-900 mb-2">Bilateral & EMDR Track Library</h3>
-                {[
-                  { title: 'Bilateral Tranquility Variation 1', time: '10 min', note: 'Alternating acoustic panning' },
-                  { title: 'Bilateral Harp Harmonic', time: '7 min', note: 'Solfeggio 432 Hz tuning' },
-                  { title: 'Bilateral Eternal Dream', time: '9 min', note: 'Delta brainwave entrainment' },
-                ].map((track, i) => (
-                  <div
-                    key={i}
-                    className="p-3.5 rounded-2xl bg-slate-50 hover:bg-purple-50 border border-slate-200 flex items-center justify-between transition-colors"
-                  >
-                    <div className="flex items-center gap-3">
-                      <button
-                        onClick={() => soundEngine.playKalimba(i * 2)}
-                        data-cursor="pointer"
-                        aria-label={`Play audio preview for ${track.title}`}
-                        className="w-8 h-8 rounded-full bg-pop-lavender text-purple-900 flex items-center justify-center hover:scale-110 transition-transform shadow-sm min-w-[32px] min-h-[32px]"
-                      >
-                        <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                      </button>
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">{track.title}</div>
-                        <div className="text-[11px] text-slate-600">{track.note}</div>
+                <h3 className="text-sm font-bold text-slate-900 mb-2">Therapeutic Cloud Audio Library</h3>
+                {healLibraryTracks.map((track) => {
+                  const isPlaying = playingHealTrackId === track.id;
+                  return (
+                    <div
+                      key={track.id}
+                      className={`p-3.5 rounded-2xl border flex items-center justify-between transition-colors ${
+                        isPlaying
+                          ? 'bg-purple-50 border-purple-300'
+                          : 'bg-slate-50 hover:bg-purple-50 border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={() => toggleHealTrack(track.id)}
+                          data-cursor="pointer"
+                          aria-label={`${isPlaying ? 'Pause' : 'Play'} audio track ${track.title}`}
+                          className="w-8 h-8 rounded-full bg-pop-lavender text-purple-900 flex items-center justify-center hover:scale-110 transition-transform shadow-sm min-w-[32px] min-h-[32px]"
+                        >
+                          {isPlaying ? (
+                            <Pause className="w-3.5 h-3.5 fill-current" />
+                          ) : (
+                            <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                          )}
+                        </button>
+                        <div>
+                          <div className="text-xs font-bold text-slate-900">{track.title}</div>
+                          <div className="text-[11px] text-slate-600">{track.subtitle}</div>
+                        </div>
                       </div>
+                      <span className="text-xs font-mono font-bold text-slate-700">{track.format}</span>
                     </div>
-                    <span className="text-xs font-mono font-bold text-slate-700">{track.time}</span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -503,27 +658,44 @@ export const PracticeSection: React.FC = () => {
                 <div className="space-y-3">
                   {sleepScenes.map((scene, idx) => {
                     const Icon = scene.icon;
+                    const isActiveScene = selectedSleepScene === idx;
+                    const isPlayingThis = isActiveScene && isSleepAudioPlaying;
                     return (
                       <button
                         key={scene.id}
                         onClick={() => {
                           setSelectedSleepScene(idx);
-                          soundEngine.playGong();
+                          toggleSleepSceneAudio(idx);
                         }}
                         data-cursor="pointer"
-                        className={`w-full p-4 rounded-2xl text-left transition-all flex items-start gap-4 cartoon-sticker ${
-                          selectedSleepScene === idx
+                        className={`w-full p-4 rounded-2xl text-left transition-all flex items-start justify-between gap-4 cartoon-sticker ${
+                          isActiveScene
                             ? 'bg-pop-periwinkle/30 border-2 border-slate-900 shadow-cartoon'
                             : 'bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100'
                         }`}
                       >
-                        <div className="p-2.5 rounded-xl bg-white text-pop-forest shadow-sm mt-0.5 border border-slate-200">
-                          <Icon className="w-5 h-5" />
+                        <div className="flex items-start gap-4">
+                          <div className="p-2.5 rounded-xl bg-white text-pop-forest shadow-sm mt-0.5 border border-slate-200">
+                            <Icon className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <div className="text-sm font-bold text-slate-900">{scene.name}</div>
+                            <div className="text-xs text-slate-600 leading-relaxed mt-0.5">{scene.desc}</div>
+                          </div>
                         </div>
-                        <div>
-                          <div className="text-sm font-bold text-slate-900">{scene.name}</div>
-                          <div className="text-xs text-slate-600 leading-relaxed mt-0.5">{scene.desc}</div>
-                        </div>
+                        <span className="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-mono font-bold text-slate-800 flex items-center gap-1.5 flex-shrink-0 mt-1">
+                          {isPlayingThis ? (
+                            <>
+                              <Pause className="w-3 h-3 fill-current" />
+                              <span>Pause</span>
+                            </>
+                          ) : (
+                            <>
+                              <Play className="w-3 h-3 fill-current" />
+                              <span>Play</span>
+                            </>
+                          )}
+                        </span>
                       </button>
                     );
                   })}
