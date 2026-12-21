@@ -106,7 +106,14 @@ export default async function handler(req: any, res: any) {
       rate: { integerValue: String(sanitizedRecord.rate) },
       hourlyRate: { integerValue: String(sanitizedRecord.rate) },
       sessionMinutes: { integerValue: String(sanitizedRecord.sessionMinutes) },
+      sessionDurationMinutes: { integerValue: String(sanitizedRecord.sessionMinutes) },
+      durationMinutes: { integerValue: String(sanitizedRecord.sessionMinutes) },
       currency: { stringValue: sanitizedRecord.currency },
+      specialty: { stringValue: sanitizedRecord.specialties[0] || 'Counselling & Emotional Well-Being' },
+      online: { booleanValue: true },
+      isOnline: { booleanValue: true },
+      verified: { booleanValue: true },
+      isVerified: { booleanValue: true },
       availableSlots: {
         arrayValue: {
           values: [

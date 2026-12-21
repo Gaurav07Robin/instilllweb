@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Clock, Menu, X, ArrowUpRight, UserPlus, LogIn, LogOut, UserCheck, ChevronDown, User } from 'lucide-react';
+import { Clock, Menu, X, ArrowUpRight, LogIn, LogOut, UserCheck, ChevronDown, User } from 'lucide-react';
 import { LivingTheme } from './LivingCanvas';
 import { soundEngine } from '../utils/audio';
 import { FirebaseUser, logoutUser } from '../lib/firebase';
@@ -143,23 +143,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Right Status Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
-          {/* Onboard Therapist Button */}
-          <button
-            onClick={() => {
-              soundEngine.playBreatheBell();
-              onNavigateHome('#telehealth');
-              window.location.hash = 'telehealth';
-              window.dispatchEvent(new CustomEvent('open-therapist-onboarding'));
-            }}
-            data-cursor="pointer"
-            aria-label="Onboard as a Licensed Therapist"
-            title="Onboard as a Licensed Therapist"
-            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 xl:px-4 py-1.5 rounded-full text-[11px] xl:text-xs font-mono font-bold bg-pop-lime text-pop-forest border-2 border-pop-forest shadow-cartoon-sm hover:scale-105 transition-all whitespace-nowrap flex-shrink-0"
-          >
-            <UserPlus className="w-3.5 h-3.5 flex-shrink-0" />
-            <span className="whitespace-nowrap">Onboard Therapist</span>
-          </button>
-
           {/* Interactive Theme Pill (hidden on xs screens to avoid overcrowding) */}
           <button
             onClick={() => {
@@ -282,20 +265,6 @@ export const Navbar: React.FC<NavbarProps> = ({
       {mobileMenuOpen && (
         <div className="lg:hidden mt-2 max-w-7xl mx-auto rounded-3xl p-5 bg-white/95 backdrop-blur-2xl text-slate-900 border-2 border-slate-900/10 shadow-2xl animate-in fade-in slide-in-from-top-4 max-h-[85dvh] overflow-y-auto">
           {/* Quick Controls in Mobile Drawer */}
-          <button
-            onClick={() => {
-              setMobileMenuOpen(false);
-              soundEngine.playBreatheBell();
-              onNavigateHome('#telehealth');
-              window.location.hash = 'telehealth';
-              window.dispatchEvent(new CustomEvent('open-therapist-onboarding'));
-            }}
-            className="w-full py-3 px-4 rounded-2xl bg-pop-lime text-pop-forest border-2 border-pop-forest text-xs font-mono font-bold flex items-center justify-center gap-2 shadow-cartoon-sm mb-3"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Onboard as Counselling Psychologist</span>
-          </button>
-
           {currentUser && (
             <button
               onClick={() => {

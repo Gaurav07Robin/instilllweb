@@ -18,8 +18,21 @@ import {
   Download,
   BadgeCheck,
   Info,
+  Trash2,
+  Pencil,
+  Check,
 } from 'lucide-react';
-import { FirebaseUser, onboardTherapist } from '../lib/firebase';
+import {
+  FirebaseUser,
+  TherapistRecord,
+  onboardTherapist,
+  saveTherapistBasicProfile,
+  subscribeToTherapists,
+  deleteTherapist,
+  approveTherapist,
+  updateTherapistByAdmin,
+  isAdminEmail,
+} from '../lib/firebase';
 import { soundEngine } from '../utils/audio';
 
 interface ProfileVerificationPageProps {
@@ -342,6 +355,173 @@ export const ProfileVerificationPage: React.FC<ProfileVerificationPageProps> = (
   const [verificationStatus, setVerificationStatus] = useState<'pending' | 'submitted'>('pending');
   const [saveFeedback, setSaveFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSavingBasic, setIsSavingBasic] = useState(false);
+  const [therapistsList, setTherapistsList] = useState<TherapistRecord[]>([]);
+  const [adminFilter, setAdminFilter] = useState<'all' | 'pending' | 'approved'>('all');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTab, setEditTab] = useState<'profile' | 'credentials' | 'availability' | 'verification'>('profile');
+  const [savingEditId, setSavingEditId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState({
+    name: '',
+    title: '',
+    specialty: '',
+    yearsExperience: 0,
+    rate: 1000,
+    sessionDurationMinutes: 50,
+    bio: '',
+    phone: '',
+    credentials: '',
+    licenseNumber: '',
+    licenseState: '',
+    availableSlotsText: '',
+    sessionFormats: ['video', 'audio'] as ('video' | 'audio' | 'chat')[],
+    timezone: 'Asia/Kolkata',
+    status: 'pending_verification' as 'pending_verification' | 'active' | 'archived',
+    online: true,
+    verified: false,
+  });
+
+  const isAdmin = isAdminEmail(user?.email);
+
+  const isApprovedRecord = (rec: TherapistRecord) =>
+    rec.status === 'active' || (rec.status !== 'pending_verification' && (rec.verified === true || rec.isVerified === true));
+
+  const approvedCount = therapistsList.filter(isApprovedRecord).length;
+  const pendingCount = therapistsList.length - approvedCount;
+  const filteredTherapists = therapistsList.filter((rec) => {
+    if (adminFilter === 'pending') return !isApprovedRecord(rec);
+    if (adminFilter === 'approved') return isApprovedRecord(rec);
+    return true;
+  });
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setTherapistsList([]);
+      return;
+    }
+    const unsubscribe = subscribeToTherapists((records) => {
+      setTherapistsList(records);
+    });
+    return () => unsubscribe();
+  }, [isAdmin]);
+
+  const handleApproveTherapist = async (rec: TherapistRecord) => {
+    setSaveFeedback(null);
+    setApprovingId(rec.id);
+    soundEngine.playBreatheBell();
+    try {
+      await approveTherapist(rec.id);
+      setSaveFeedback({
+        type: 'success',
+        text: `Approved "${rec.name}" — profile is now verified & live.`,
+      });
+    } catch (err: any) {
+      setSaveFeedback({
+        type: 'error',
+        text: err?.message || 'Could not approve therapist.',
+      });
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
+  const startEditingTherapist = (rec: TherapistRecord) => {
+    soundEngine.playStepClick();
+    setConfirmDeleteId(null);
+    setEditingId(rec.id);
+    setEditTab('profile');
+    setEditDraft({
+      name: rec.name || '',
+      title: rec.title || rec.credentials || 'Counselling Psychologist',
+      specialty: rec.specialty || (rec.specialties && rec.specialties[0]) || 'Counselling & Emotional Well-Being',
+      yearsExperience: rec.yearsExperience ?? 0,
+      rate: rec.rate || rec.hourlyRate || 1000,
+      sessionDurationMinutes: rec.sessionDurationMinutes || rec.durationMinutes || rec.sessionMinutes || 50,
+      bio: rec.bio || '',
+      phone: rec.phone || '',
+      credentials: rec.credentials || rec.title || '',
+      licenseNumber: rec.licenseNumber || '',
+      licenseState: rec.licenseState || '',
+      availableSlotsText: (rec.availableSlots || ['Today 3:00 PM', 'Tomorrow 10:00 AM']).join(', '),
+      sessionFormats: rec.sessionFormats && rec.sessionFormats.length > 0 ? rec.sessionFormats : ['video', 'audio'],
+      timezone: rec.timezone || 'Asia/Kolkata',
+      status: rec.status || 'pending_verification',
+      online: rec.online ?? rec.isOnline ?? true,
+      verified: rec.verified ?? rec.isVerified ?? (rec.status === 'active'),
+    });
+  };
+
+  const handleSaveAdminEdit = async (rec: TherapistRecord) => {
+    if (!editDraft.name.trim()) {
+      setSaveFeedback({ type: 'error', text: 'Therapist name cannot be empty.' });
+      return;
+    }
+    setSaveFeedback(null);
+    setSavingEditId(rec.id);
+    soundEngine.playStepClick();
+    const parsedSlots = editDraft.availableSlotsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    try {
+      await updateTherapistByAdmin(rec.id, {
+        name: editDraft.name,
+        title: editDraft.title,
+        credentials: editDraft.credentials,
+        specialty: editDraft.specialty,
+        yearsExperience: editDraft.yearsExperience,
+        rate: editDraft.rate,
+        sessionDurationMinutes: editDraft.sessionDurationMinutes,
+        bio: editDraft.bio,
+        phone: editDraft.phone,
+        licenseNumber: editDraft.licenseNumber,
+        licenseState: editDraft.licenseState,
+        availableSlots: parsedSlots.length > 0 ? parsedSlots : ['Today 3:00 PM'],
+        sessionFormats: editDraft.sessionFormats,
+        timezone: editDraft.timezone,
+        status: editDraft.status,
+        online: editDraft.online,
+        verified: editDraft.verified,
+      });
+      setEditingId(null);
+      setSaveFeedback({
+        type: 'success',
+        text: `Updated all sections for "${editDraft.name.trim()}".`,
+      });
+    } catch (err: any) {
+      setSaveFeedback({
+        type: 'error',
+        text: err?.message || 'Could not update therapist profile.',
+      });
+    } finally {
+      setSavingEditId(null);
+    }
+  };
+
+  const handleDeleteTherapist = async (rec: TherapistRecord) => {
+    setSaveFeedback(null);
+    setDeletingId(rec.id);
+    soundEngine.playStepClick();
+    try {
+      await deleteTherapist(rec.id);
+      setConfirmDeleteId(null);
+      if (editingId === rec.id) setEditingId(null);
+      setSaveFeedback({
+        type: 'success',
+        text: `Deleted therapist "${rec.name}" (${rec.id}).`,
+      });
+    } catch (err: any) {
+      setSaveFeedback({
+        type: 'error',
+        text: err?.message || 'Could not delete therapist. Ensure admin Firestore rules are published.',
+      });
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const [form, setForm] = useState<ProfileFormState>(() => {
     const defaults: ProfileFormState = {
@@ -574,6 +754,68 @@ export const ProfileVerificationPage: React.FC<ProfileVerificationPageProps> = (
     setForm((prev) => ({ ...prev, signedAt: new Date().toISOString() }));
   };
 
+  const handleSaveBasicProfile = async () => {
+    setSaveFeedback(null);
+
+    if (form.name.trim().length < 2) {
+      setSaveFeedback({ type: 'error', text: 'Please enter your full name.' });
+      return;
+    }
+    if (form.phone.replace(/\D/g, '').length < 10) {
+      setSaveFeedback({ type: 'error', text: 'Please enter a valid 10-digit phone number.' });
+      return;
+    }
+    if (form.bio.trim().length < 15) {
+      setSaveFeedback({ type: 'error', text: 'Please write a short bio (at least 15 characters).' });
+      return;
+    }
+
+    setIsSavingBasic(true);
+    soundEngine.playScrubTick();
+
+    const activeSlots = WEEKDAYS.filter((d) => form.weeklySchedule[d]?.enabled).map(
+      (d) => `${d} ${form.weeklySchedule[d].start}–${form.weeklySchedule[d].end}`
+    );
+
+    try {
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          status: verificationStatus,
+          updatedAt: new Date().toISOString(),
+          form,
+        })
+      );
+
+      await saveTherapistBasicProfile({
+        uid: user?.uid,
+        name: form.name,
+        email: form.email,
+        phone: form.phone,
+        yearsExperience: form.yearsExperience,
+        specialties: form.specialties,
+        sessionMinutes: form.sessionMinutes,
+        rate: form.rate,
+        bio: form.bio,
+        availableSlots: activeSlots,
+        photoUrl: form.avatarUrl,
+      });
+
+      soundEngine.playBreatheBell();
+      setSaveFeedback({
+        type: 'success',
+        text: 'Basic profile & availability saved to Firebase!',
+      });
+    } catch (err: any) {
+      setSaveFeedback({
+        type: 'error',
+        text: err?.message || 'Could not save basic profile to Firebase.',
+      });
+    } finally {
+      setIsSavingBasic(false);
+    }
+  };
+
   const handleSaveDraft = () => {
     setSaveFeedback(null);
     try {
@@ -763,6 +1005,508 @@ export const ProfileVerificationPage: React.FC<ProfileVerificationPageProps> = (
             </div>
           </div>
         </div>
+
+        {/* Admin Verification Console */}
+        {isAdmin && (
+          <div className="bg-white rounded-3xl border border-slate-200/90 shadow-cartoon-sm p-5 sm:p-7 space-y-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
+                    Admin Verification Console
+                  </h2>
+                  <span className="px-2.5 py-0.5 rounded-full bg-pop-lime text-pop-forest border border-pop-forest/30 text-[10px] font-mono font-bold uppercase tracking-wider">
+                    Admin Only
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Review, edit, approve, or delete onboarded therapist candidates.
+                </p>
+              </div>
+
+              {/* Pending / Completed Counters */}
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-center">
+                  <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500">
+                    Total
+                  </div>
+                  <div className="text-lg font-extrabold text-slate-900">{therapistsList.length}</div>
+                </div>
+                <div className="px-3.5 py-2 rounded-2xl bg-amber-50 border border-amber-200 text-center">
+                  <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-700">
+                    Pending
+                  </div>
+                  <div className="text-lg font-extrabold text-amber-800">{pendingCount}</div>
+                </div>
+                <div className="px-3.5 py-2 rounded-2xl bg-pop-lime/40 border border-pop-forest/30 text-center">
+                  <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-pop-forest">
+                    Approved
+                  </div>
+                  <div className="text-lg font-extrabold text-pop-forest">{approvedCount}</div>
+                </div>
+              </div>
+            </div>
+
+            {saveFeedback && (
+              <div
+                className={`p-3.5 rounded-2xl border text-xs font-medium flex items-center gap-2.5 ${
+                  saveFeedback.type === 'success'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-rose-50 border-rose-200 text-rose-700'
+                }`}
+              >
+                {saveFeedback.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                )}
+                <span>{saveFeedback.text}</span>
+              </div>
+            )}
+
+            {/* Filter Pills */}
+            <div className="flex flex-wrap items-center gap-2">
+              {([
+                { id: 'all', label: `All (${therapistsList.length})` },
+                { id: 'pending', label: `Pending (${pendingCount})` },
+                { id: 'approved', label: `Completed / Approved (${approvedCount})` },
+              ] as const).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playStepClick();
+                    setAdminFilter(f.id);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-bold border transition-all ${
+                    adminFilter === f.id
+                      ? 'bg-pop-lime text-pop-forest border-pop-forest shadow-sm'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Candidates List */}
+            <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+              {filteredTherapists.length === 0 ? (
+                <p className="text-xs text-slate-400 py-4 text-center">
+                  No therapist candidates in this filter.
+                </p>
+              ) : (
+                filteredTherapists.map((rec) => {
+                  const approved = isApprovedRecord(rec);
+                  const isEditing = editingId === rec.id;
+                  const duration =
+                    rec.sessionDurationMinutes || rec.durationMinutes || rec.sessionMinutes || 50;
+                  const fee = rec.rate || rec.hourlyRate || 1000;
+
+                  return (
+                    <div
+                      key={rec.id}
+                      className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200 space-y-3"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-extrabold text-slate-900 truncate">
+                              {rec.name}
+                            </span>
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase ${
+                                approved
+                                  ? 'bg-pop-lime text-pop-forest border border-pop-forest/30'
+                                  : 'bg-amber-100 text-amber-800 border border-amber-300'
+                              }`}
+                            >
+                              {approved ? 'Approved' : 'Pending Review'}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-600 mt-0.5 truncate">
+                            {rec.title || rec.credentials || 'Counselling Psychologist'} • ₹{fee} / {duration} min
+                          </div>
+                          <div className="text-[11px] text-slate-400 font-mono truncate">
+                            {rec.email || rec.id}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+                          {!approved && (
+                            <button
+                              type="button"
+                              disabled={approvingId === rec.id}
+                              onClick={() => handleApproveTherapist(rec)}
+                              className="px-3 py-1.5 rounded-full bg-pop-lime hover:bg-lime-300 text-pop-forest border border-pop-forest text-[11px] font-mono font-bold inline-flex items-center gap-1 transition-colors disabled:opacity-50"
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>{approvingId === rec.id ? 'Approving...' : 'Approve'}</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              isEditing ? setEditingId(null) : startEditingTherapist(rec)
+                            }
+                            className="px-3 py-1.5 rounded-full bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-[11px] font-mono font-bold inline-flex items-center gap-1 transition-colors"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            <span>{isEditing ? 'Close' : 'Edit'}</span>
+                          </button>
+
+                          {confirmDeleteId === rec.id ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={deletingId === rec.id}
+                                onClick={() => handleDeleteTherapist(rec)}
+                                className="px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-mono font-bold"
+                              >
+                                {deletingId === rec.id ? '...' : 'Confirm'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2.5 py-1.5 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-700 text-[11px] font-mono font-bold"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                soundEngine.playStepClick();
+                                setConfirmDeleteId(rec.id);
+                              }}
+                              className="px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-[11px] font-mono font-bold inline-flex items-center gap-1 transition-colors"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Delete</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Inline 4-Section Edit Panel */}
+                      {isEditing && (
+                        <div className="pt-3 border-t border-slate-200/80 space-y-3.5 bg-white p-4 rounded-2xl">
+                          {/* 4 Section Tabs */}
+                          <div className="flex flex-wrap gap-1.5 pb-2 border-b border-slate-100">
+                            {([
+                              { id: 'profile', label: '1. Profile' },
+                              { id: 'credentials', label: '2. Credentials' },
+                              { id: 'availability', label: '3. Availability' },
+                              { id: 'verification', label: '4. Verification & Status' },
+                            ] as const).map((t) => (
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => setEditTab(t.id)}
+                                className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold border transition-all ${
+                                  editTab === t.id
+                                    ? 'bg-pop-lime text-pop-forest border-pop-forest'
+                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300'
+                                }`}
+                              >
+                                {t.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          {/* Section 1: Profile */}
+                          {editTab === 'profile' && (
+                            <div className="space-y-3">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 font-mono">
+                                    Name *
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={editDraft.name}
+                                    onChange={(e) => setEditDraft({ ...editDraft, name: e.target.value })}
+                                    className="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:border-pop-forest focus:outline-none text-xs"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 font-mono">
+                                    Title / Role
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={editDraft.title}
+                                    onChange={(e) => setEditDraft({ ...editDraft, title: e.target.value })}
+                                    className="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:border-pop-forest focus:outline-none text-xs"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 font-mono">
+                                    Specialty
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={editDraft.specialty}
+                                    onChange={(e) => setEditDraft({ ...editDraft, specialty: e.target.value })}
+                                    className="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:border-pop-forest focus:outline-none text-xs"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 font-mono">
+                                    Experience (Yrs)
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max="100"
+                                    value={editDraft.yearsExperience}
+                                    onChange={(e) =>
+                                      setEditDraft({
+                                        ...editDraft,
+                                        yearsExperience: Math.max(0, parseInt(e.target.value) || 0),
+                                      })
+                                    }
+                                    className="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:border-pop-forest focus:outline-none text-xs"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 font-mono">
+                                    Fee (₹ INR)
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    value={editDraft.rate}
+                                    onChange={(e) =>
+                                      setEditDraft({ ...editDraft, rate: parseInt(e.target.value) || 0 })
+                                    }
+                                    className="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:border-pop-forest focus:outline-none text-xs"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 font-mono">
+                                    Duration (Min)
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="10"
+                                    max="240"
+                                    value={editDraft.sessionDurationMinutes}
+                                    onChange={(e) =>
+                                      setEditDraft({
+                                        ...editDraft,
+                                        sessionDurationMinutes: parseInt(e.target.value) || 50,
+                                      })
+                                    }
+                                    className="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:border-pop-forest focus:outline-none text-xs"
+                                  />
+                                </div>
+                              </div>
+
+                              <div>
+                                <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 font-mono">
+                                  Phone
+                                </label>
+                                <input
+                                  type="text"
+                                  value={editDraft.phone}
+                                  onChange={(e) => setEditDraft({ ...editDraft, phone: e.target.value })}
+                                  placeholder="+91 ..."
+                                  className="w-full sm:w-1/2 px-3 py-1.5 rounded-xl border border-slate-300 focus:border-pop-forest focus:outline-none text-xs"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 font-mono">
+                                  Bio
+                                </label>
+                                <textarea
+                                  rows={2}
+                                  value={editDraft.bio}
+                                  onChange={(e) => setEditDraft({ ...editDraft, bio: e.target.value })}
+                                  className="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:border-pop-forest focus:outline-none text-xs resize-none"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Section 2: Credentials */}
+                          {editTab === 'credentials' && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                              <div>
+                                <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 font-mono">
+                                  Credentials / Degree Summary
+                                </label>
+                                <input
+                                  type="text"
+                                  value={editDraft.credentials}
+                                  onChange={(e) => setEditDraft({ ...editDraft, credentials: e.target.value })}
+                                  className="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:border-pop-forest focus:outline-none text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 font-mono">
+                                  Degree / Jurisdiction
+                                </label>
+                                <input
+                                  type="text"
+                                  value={editDraft.licenseState}
+                                  onChange={(e) => setEditDraft({ ...editDraft, licenseState: e.target.value })}
+                                  className="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:border-pop-forest focus:outline-none text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 font-mono">
+                                  Reg. / License No.
+                                </label>
+                                <input
+                                  type="text"
+                                  value={editDraft.licenseNumber}
+                                  onChange={(e) => setEditDraft({ ...editDraft, licenseNumber: e.target.value })}
+                                  className="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:border-pop-forest focus:outline-none text-xs"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Section 3: Availability */}
+                          {editTab === 'availability' && (
+                            <div className="space-y-3">
+                              <div>
+                                <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 font-mono">
+                                  Available Slots (comma separated)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={editDraft.availableSlotsText}
+                                  onChange={(e) =>
+                                    setEditDraft({ ...editDraft, availableSlotsText: e.target.value })
+                                  }
+                                  placeholder="Today 3:00 PM, Tomorrow 10:00 AM"
+                                  className="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:border-pop-forest focus:outline-none text-xs"
+                                />
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 font-mono">
+                                    Session Formats
+                                  </label>
+                                  <div className="flex gap-1.5">
+                                    {(['video', 'audio', 'chat'] as const).map((fmt) => {
+                                      const active = editDraft.sessionFormats.includes(fmt);
+                                      return (
+                                        <button
+                                          key={fmt}
+                                          type="button"
+                                          onClick={() => {
+                                            const next = active
+                                              ? editDraft.sessionFormats.filter((f) => f !== fmt)
+                                              : [...editDraft.sessionFormats, fmt];
+                                            setEditDraft({
+                                              ...editDraft,
+                                              sessionFormats: next.length > 0 ? next : [fmt],
+                                            });
+                                          }}
+                                          className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold border uppercase ${
+                                            active
+                                              ? 'bg-pop-lime text-pop-forest border-pop-forest'
+                                              : 'bg-slate-50 text-slate-500 border-slate-200'
+                                          }`}
+                                        >
+                                          {fmt}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 font-mono">
+                                    Timezone
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={editDraft.timezone}
+                                    onChange={(e) => setEditDraft({ ...editDraft, timezone: e.target.value })}
+                                    className="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:border-pop-forest focus:outline-none text-xs"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Section 4: Verification & Status */}
+                          {editTab === 'verification' && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+                              <div>
+                                <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1 font-mono">
+                                  Verification Status
+                                </label>
+                                <select
+                                  value={editDraft.status}
+                                  onChange={(e) =>
+                                    setEditDraft({
+                                      ...editDraft,
+                                      status: e.target.value as 'pending_verification' | 'active' | 'archived',
+                                    })
+                                  }
+                                  className="w-full px-3 py-1.5 rounded-xl border border-slate-300 focus:border-pop-forest focus:outline-none text-xs bg-white"
+                                >
+                                  <option value="pending_verification">Pending Verification</option>
+                                  <option value="active">Active (Approved)</option>
+                                  <option value="archived">Archived</option>
+                                </select>
+                              </div>
+
+                              <label className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={editDraft.online}
+                                  onChange={(e) => setEditDraft({ ...editDraft, online: e.target.checked })}
+                                  className="rounded border-slate-300 text-pop-forest focus:ring-pop-forest"
+                                />
+                                <span>Online for Booking</span>
+                              </label>
+
+                              <label className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={editDraft.verified}
+                                  onChange={(e) => setEditDraft({ ...editDraft, verified: e.target.checked })}
+                                  className="rounded border-slate-300 text-pop-forest focus:ring-pop-forest"
+                                />
+                                <span>Verified Badge</span>
+                              </label>
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                            <button
+                              type="button"
+                              onClick={() => setEditingId(null)}
+                              className="px-4 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              disabled={savingEditId === rec.id}
+                              onClick={() => handleSaveAdminEdit(rec)}
+                              className="px-4 py-1.5 rounded-full bg-pop-lime text-pop-forest border border-pop-forest text-xs font-bold hover:bg-lime-300 disabled:opacity-50"
+                            >
+                              {savingEditId === rec.id ? 'Saving...' : 'Save Changes'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Mobile / Tablet Horizontal Pill Tabs */}
         <div className="lg:hidden flex items-center gap-2 overflow-x-auto pb-1">
@@ -1125,6 +1869,19 @@ export const ProfileVerificationPage: React.FC<ProfileVerificationPageProps> = (
                       );
                     })}
                   </div>
+                </div>
+
+                {/* Save Basic Profile to Firebase */}
+                <div className="pt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleSaveBasicProfile}
+                    disabled={isSavingBasic}
+                    className="px-6 py-2.5 rounded-full bg-pop-lime text-pop-forest border-2 border-pop-forest font-bold text-xs uppercase tracking-wider hover:bg-lime-300 transition-all flex items-center gap-2 shadow-cartoon-sm disabled:opacity-50"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{isSavingBasic ? 'Saving to Firebase...' : 'Save Basic Profile'}</span>
+                  </button>
                 </div>
               </div>
             )}
