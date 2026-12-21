@@ -1,5 +1,5 @@
 # instilll — Showcase & Marketing Landing Website
-
+redeployed made public
 > *"Mindful Presence & Daily Balance"*
 
 A production-grade, sensory-rich showcase and marketing website for **instilll**, a luxury digital wellness, telehealth, and sensory ecosystem engineered with 60 FPS liquid canvas shaders, bio-responsive breathwork, and clinical telehealth.
