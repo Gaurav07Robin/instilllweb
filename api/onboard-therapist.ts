@@ -152,26 +152,32 @@ export default async function handler(req: any, res: any) {
     }
 
     let docId = `therapist_${Date.now()}`;
-    try {
-      const firestoreRes = await fetch(firestoreUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ fields: fieldsPayload }),
-      });
-
-      if (firestoreRes.ok) {
-        const firestoreJson = await firestoreRes.json();
-        const rawName = firestoreJson.name || '';
-        docId = rawName.split('/').pop() || docId;
-      } else {
-        const errText = await firestoreRes.text();
-        console.warn('Firestore REST API response not 200:', errText);
-      }
-    } catch (dbErr) {
-      console.warn('Failed calling Firestore REST endpoint from Vercel function:', dbErr);
+    const authHeader = req.headers?.authorization;
+    const firestoreHeaders: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (authHeader) {
+      firestoreHeaders.Authorization = authHeader;
     }
+
+    const firestoreRes = await fetch(firestoreUrl, {
+      method: 'POST',
+      headers: firestoreHeaders,
+      body: JSON.stringify({ fields: fieldsPayload }),
+    });
+
+    if (!firestoreRes.ok) {
+      const errText = await firestoreRes.text();
+      console.warn('Firestore REST API response not 200:', errText);
+      return res.status(firestoreRes.status).json({
+        error: 'Firestore Write Failed',
+        message: errText,
+      });
+    }
+
+    const firestoreJson = await firestoreRes.json();
+    const rawName = firestoreJson.name || '';
+    docId = rawName.split('/').pop() || docId;
 
     // 3. Optional Admin Webhook Notification (Slack/Discord/Email)
     const adminWebhook = process.env.ADMIN_WEBHOOK_URL;

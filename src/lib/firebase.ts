@@ -201,26 +201,7 @@ export async function onboardTherapist(
     avatarBg: data.avatarBg || 'bg-pop-lime text-pop-forest border-pop-forest',
   };
 
-  // Attempt 1: Call Vercel API endpoint if available
-  try {
-    const res = await fetch('/api/onboard-therapist', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (res.ok) {
-      const json = await res.json();
-      return { success: true, id: json.id || 'api-ok', source: 'api' };
-    }
-  } catch (err) {
-    // Fall back to direct Firestore write below
-    console.warn('Vercel API endpoint unavailable, falling back to direct Firestore write.', err);
-  }
-
-  // Attempt 2: Direct write to Firestore
+  // Direct authenticated write to Firestore (ensures request.auth is present for admin rules)
   if (!auth.currentUser) {
     throw new Error('You must be signed in as an admin to onboard a therapist.');
   }
